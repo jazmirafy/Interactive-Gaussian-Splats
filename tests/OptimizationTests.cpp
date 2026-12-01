@@ -9,6 +9,7 @@
 #include <random>
 #include <vector>
 #include <cmath>
+#include <stdexcept>
 
 #include "optimization/Frustum.h"
 #include "optimization/GaussianVisibility.h"
@@ -51,7 +52,7 @@ struct EllipsoidTest
 };
 #pragma endregion
 
-struct VisibilityTest 
+struct VisibilityTest
 {
     const char* name;
     CullingMode mode;
@@ -71,7 +72,7 @@ struct TestResults
     int passed = 0;
     int total = 0;
 
-    void report(const char* name, bool expected, bool actual) 
+    void report(const char* name, bool expected, bool actual)
     {
         bool success = expected == actual;
         std::cout << (success ? "[PASS] " : "[FAIL] ")
@@ -318,11 +319,11 @@ const char* getDistributionName(GaussianDistribution distribution)
 {
     switch (distribution)
     {
-        case GaussianDistribution::Isotropic: return "Isotropic";
-        case GaussianDistribution::AxisAligned: return "Axis-Aligned Anisotropic";
-        case GaussianDistribution::Rotated: return "Rotated Anisotropic";
-        case GaussianDistribution::Mixed: return "Mixed";
-        default: return "Unknown";
+    case GaussianDistribution::Isotropic: return "Isotropic";
+    case GaussianDistribution::AxisAligned: return "Axis-Aligned Anisotropic";
+    case GaussianDistribution::Rotated: return "Rotated Anisotropic";
+    case GaussianDistribution::Mixed: return "Mixed";
+    default: return "Unknown";
     }
 }
 
@@ -401,7 +402,7 @@ void runPointTests(const Frustum& frustum, TestResults& results)
 #pragma endregion
 
 #pragma region Bounding Sphere Frustum Culling
-void runSphereTests(const Frustum& frustum, TestResults& results) 
+void runSphereTests(const Frustum& frustum, TestResults& results)
 {
     std::cout << "\nBounding Sphere Tests:\n";
     SphereTest tests[] = {
@@ -777,7 +778,7 @@ void runScreenSpaceTests(TestResults& results)
     glm::mat4 view = glm::lookAt(cameraPosition, cameraTarget, cameraUp);
     glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1920.0f / 1080.0f, 0.1f, 100.0f);
     screenSpace.update(view, projection, 1920, 1080, 0.1f);
-    
+
     ScreenSpaceTest tests[] = {
         // Depth variations
         {"Depth 5", {0.0f, 0.0f, -5.0f}, 1.0f, 108.0f},
@@ -800,13 +801,13 @@ void runScreenSpaceTests(TestResults& results)
         float projectedRadius = screenSpace.estimateSphereRadius(test.position, test.sphereRadius);
         results.report(test.name, approximatelyEqual(test.expectedRadius, projectedRadius));
     }
-    
+
     // Near-plane and invalid projection cases
     results.report("Near Plane Intersection", std::isinf(screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -0.5f }, 1.0f)));
     results.report("Behind Camera", std::isinf(screenSpace.estimateSphereRadius({ 0.0f, 0.0f, 5.0f }, 1.0f)));
     results.report("At Camera", std::isinf(screenSpace.estimateSphereRadius({ 0.0f, 0.0f, 0.0f }, 1.0f)));
     results.report("Negative Radius", std::isinf(screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -10.0f }, -1.0f)));
-    
+
     // Resolution variations
     screenSpace.update(view, projection, 1280, 720, 0.1f);
     results.report("720p Projection", approximatelyEqual(36.0f, screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -10.0f }, 1.0f)));
@@ -814,7 +815,7 @@ void runScreenSpaceTests(TestResults& results)
     results.report("1440p Projection", approximatelyEqual(72.0f, screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -10.0f }, 1.0f)));
     screenSpace.update(view, projection, 3840, 2160, 0.1f);
     results.report("4K Projection", approximatelyEqual(108.0f, screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -10.0f }, 1.0f)));
-    
+
     // Field-of-view variations
     glm::mat4 narrowProjection = glm::perspective(glm::radians(60.0f), 1920.0f / 1080.0f, 0.1f, 100.0f);
     screenSpace.update(view, narrowProjection, 1920, 1080, 0.1f);
@@ -822,26 +823,234 @@ void runScreenSpaceTests(TestResults& results)
     glm::mat4 wideProjection = glm::perspective(glm::radians(120.0f), 1920.0f / 1080.0f, 0.1f, 100.0f);
     screenSpace.update(view, wideProjection, 1920, 1080, 0.1f);
     results.report("Wide FOV", approximatelyEqual(31.1769f, screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -10.0f }, 1.0f)));
-    
+
     // Camera translation
     cameraPosition = glm::vec3(0.0f, 0.0f, -5.0f);
     cameraTarget = glm::vec3(0.0f, 0.0f, -6.0f);
     view = glm::lookAt(cameraPosition, cameraTarget, cameraUp);
     screenSpace.update(view, projection, 1920, 1080, 0.1f);
     results.report("Translated Camera", approximatelyEqual(108.0f, screenSpace.estimateSphereRadius({ 0.0f, 0.0f, -10.0f }, 1.0f)));
-    
+
     // Camera rotation
     cameraPosition = glm::vec3(0.0f, 0.0f, 0.0f);
     cameraTarget = glm::vec3(1.0f, 0.0f, 0.0f);
     view = glm::lookAt(cameraPosition, cameraTarget, cameraUp);
     screenSpace.update(view, projection, 1920, 1080, 0.1f);
     results.report("Rotated Camera", approximatelyEqual(54.0f, screenSpace.estimateSphereRadius({ 10.0f, 0.0f, 0.0f }, 1.0f)));
-    
+
     // Invalid viewport dimensions
     screenSpace.update(view, projection, 0, 1080, 0.1f);
     results.report("Invalid Viewport Width", std::isinf(screenSpace.estimateSphereRadius({ 10.0f, 0.0f, 0.0f }, 1.0f)));
     screenSpace.update(view, projection, 1920, 0, 0.1f);
     results.report("Invalid Viewport Height", std::isinf(screenSpace.estimateSphereRadius({ 10.0f, 0.0f, 0.0f }, 1.0f)));
+}
+#pragma endregion
+
+#pragma region Screen-Space Ellipsoid Projection Tests (LOD Method)
+void runEllipsoidProjectionTests(TestResults& results)
+{
+    std::cout << "\nScreen-Space Ellipsoid Projection Tests:\n";
+    ScreenSpace screenSpace;
+    glm::mat4 view(1.0f);
+    glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1920.0f / 1080.0f, 0.1f, 100.0f);
+    glm::mat3 identity(1.0f);
+    glm::mat3 unitCovariance = createCovariance({ 1.0f, 1.0f, 1.0f }, identity);
+    glm::mat3 wideCovariance = createCovariance({ 4.0f, 0.2f, 0.2f }, identity);
+    glm::mat3 deepCovariance = createCovariance({ 0.2f, 0.2f, 4.0f }, identity);
+    screenSpace.update(view, projection, 1920, 1080, 0.1f);
+
+    // Covariance projection
+    results.report("Isotropic Ellipsoid", approximatelyEqual(54.0f, screenSpace.estimateEllipsoidRadius({ 0.0f, 0.0f, -10.0f }, 1.0f, unitCovariance, 1.0f)));
+    results.report("Wide Ellipsoid", approximatelyEqual(216.0f, screenSpace.estimateEllipsoidRadius({ 0.0f, 0.0f, -10.0f }, 4.0f, wideCovariance, 1.0f)));
+    results.report("Deep Ellipsoid", approximatelyEqual(10.8f, screenSpace.estimateEllipsoidRadius({ 0.0f, 0.0f, -10.0f }, 4.0f, deepCovariance, 1.0f)));
+    results.report("Ellipsoid Three Sigma", approximatelyEqual(162.0f, screenSpace.estimateEllipsoidRadius({ 0.0f, 0.0f, -10.0f }, 3.0f, unitCovariance, 3.0f)));
+    results.report("Ellipsoid Near Plane", std::isinf(screenSpace.estimateEllipsoidRadius({ 0.0f, 0.0f, -0.5f }, 1.0f, unitCovariance, 1.0f)));
+
+    // Off-axis projection and rotated covariance
+    results.report("Off-Center Isotropic Ellipsoid", approximatelyEqual(54.0f * std::sqrt(1.09f), screenSpace.estimateEllipsoidRadius({ 3.0f, 0.0f, -10.0f }, 1.0f, unitCovariance, 1.0f)));
+    glm::mat3 rotation45 = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(45.0f), glm::vec3(0.0f, 0.0f, 1.0f)));
+    glm::mat3 rotatedCovariance = createCovariance({ 4.0f, 0.2f, 0.2f }, rotation45);
+    results.report("Rotated Ellipsoid", approximatelyEqual(216.0f, screenSpace.estimateEllipsoidRadius({ 0.0f, 0.0f, -10.0f }, 4.0f, rotatedCovariance, 1.0f)));
+
+    // Rotated camera
+    view = glm::lookAt(glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    screenSpace.update(view, projection, 1920, 1080, 0.1f);
+    results.report("Rotated Camera Ellipsoid", approximatelyEqual(10.8f, screenSpace.estimateEllipsoidRadius({ 10.0f, 0.0f, 0.0f }, 4.0f, wideCovariance, 1.0f)));
+}
+#pragma endregion
+
+#pragma region Gaussian LOD Tests
+void runLODTests(TestResults& results)
+{
+    std::cout << "\nGaussian LOD Tests:\n";
+    GaussianVisibility visibility;
+    VisibilitySettings settings;
+    settings.cutoff = 1.0f;
+    settings.minProjectedRadius = 1.0f;
+    settings.minOpacity = 0.01f;
+
+    glm::mat4 view(1.0f);
+    glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1920.0f / 1080.0f, 0.1f, 100.0f);
+    glm::mat3 identity(1.0f);
+    glm::mat3 unitCovariance = createCovariance({ 1.0f, 1.0f, 1.0f }, identity);
+    glm::mat3 tinyCovariance = createCovariance({ 0.01f, 0.01f, 0.01f }, identity);
+    glm::mat3 deepCovariance = createCovariance({ 0.01f, 0.01f, 1.0f }, identity);
+
+    std::vector<GaussianBounds> gaussians = {
+        {{0.0f, 0.0f, -10.0f}, 1.0f, {1.0f, 1.0f, 1.0f}, unitCovariance, 1.0f},
+        {{0.0f, 0.0f, -10.0f}, 0.01f, {0.01f, 0.01f, 0.01f}, tinyCovariance, 1.0f},
+        {{0.0f, 0.0f, -10.0f}, 1.0f, {1.0f, 1.0f, 1.0f}, unitCovariance, 0.001f},
+        {{50.0f, 0.0f, -10.0f}, 1.0f, {1.0f, 1.0f, 1.0f}, unitCovariance, 1.0f},
+        {{0.0f, 0.0f, -10.0f}, 1.0f, {0.01f, 0.01f, 1.0f}, deepCovariance, 1.0f},
+        {{0.0f, 0.0f, -0.5f}, 1.0f, {1.0f, 1.0f, 1.0f}, unitCovariance, 1.0f}
+    };
+
+    // All filtering disabled
+    settings.cullingMode = CullingMode::Disabled;
+    settings.lodMode = LODMode::Disabled;
+    settings.enableOpacityFiltering = false;
+    visibility.update(gaussians, view, projection, 1920, 1080, 0.1f, settings);
+    results.report("All Filtering Disabled", visibility.getVisibleIndices() == std::vector<uint32_t>{0, 1, 2, 3, 4, 5});
+
+    // Frustum filtering only
+    settings.cullingMode = CullingMode::Sphere;
+    visibility.update(gaussians, view, projection, 1920, 1080, 0.1f, settings);
+    results.report("Frustum Only", visibility.getVisibleIndices() == std::vector<uint32_t>{0, 1, 2, 4, 5});
+
+    // Sphere LOD
+    settings.lodMode = LODMode::Sphere;
+    visibility.update(gaussians, view, projection, 1920, 1080, 0.1f, settings);
+    results.report("Sphere LOD", visibility.getVisibleIndices() == std::vector<uint32_t>{0, 2, 4, 5});
+
+    // Ellipsoid LOD
+    settings.lodMode = LODMode::Ellipsoid;
+    visibility.update(gaussians, view, projection, 1920, 1080, 0.1f, settings);
+    results.report("Ellipsoid LOD", visibility.getVisibleIndices() == std::vector<uint32_t>{0, 2, 5});
+
+    // Opacity filtering
+    settings.enableOpacityFiltering = true;
+    visibility.update(gaussians, view, projection, 1920, 1080, 0.1f, settings);
+    results.report("Combined Filtering", visibility.getVisibleIndices() == std::vector<uint32_t>{0, 5});
+
+    // Statistics
+    const VisibilityStats& stats = visibility.getStats();
+    results.report("LOD Total Count", stats.totalGaussians == 6);
+    results.report("LOD Visible Count", stats.visibleGaussians == 2);
+    results.report("LOD Culled Count", stats.culledGaussians == 4);
+    results.report("Frustum Rejection Count", stats.frustumCulled == 1);
+    results.report("Opacity Rejection Count", stats.opacityCulled == 1);
+    results.report("LOD Rejection Count", stats.lodCulled == 2);
+    results.report("Combined Rejection Count", stats.culledGaussians == stats.frustumCulled + stats.opacityCulled + stats.lodCulled);
+
+    // Disable LOD again
+    settings.lodMode = LODMode::Disabled;
+    visibility.update(gaussians, view, projection, 1920, 1080, 0.1f, settings);
+    results.report("LOD Disabled Again", visibility.getVisibleIndices() == std::vector<uint32_t>{0, 1, 4, 5});
+    results.report("LOD Statistics Reset", visibility.getStats().lodCulled == 0);
+}
+#pragma endregion
+
+#pragma region Integration Compatibility Tests
+void runIntegrationTests(TestResults& results)
+{
+    std::cout << "\nIntegration Compatibility Tests:\n";
+
+    glm::mat3 covariance = createCovariance({ 1.0f, 2.0f, 3.0f }, glm::mat3(1.0f));
+    GaussianBounds bounds = GaussianBounds::create({ 1.0f, 2.0f, -10.0f }, { 1.0f, 2.0f, 3.0f }, covariance, 0.75f);
+
+    // Bounds generation
+    results.report("Generated Position", bounds.position == glm::vec3(1.0f, 2.0f, -10.0f));
+    results.report("Generated Sphere Radius", approximatelyEqual(3.0f, bounds.sphereRadius));
+    results.report("Generated AABB Extents", bounds.aabbHalfExtents == glm::vec3(1.0f, 2.0f, 3.0f));
+    results.report("Generated Covariance", bounds.covariance == covariance);
+    results.report("Generated Opacity", approximatelyEqual(0.75f, bounds.opacity));
+
+    // Verify cutoff consistency across bounding volumes
+    GaussianVisibility visibility;
+    VisibilitySettings settings;
+
+    glm::mat4 view(1.0f);
+    glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 100.0f);
+
+    glm::mat3 unitCovariance(1.0f);
+
+    std::vector<GaussianBounds> gaussians = {
+        GaussianBounds::create({ 8.0f, 0.0f, -5.0f }, glm::vec3(1.0f), unitCovariance)
+    };
+
+    CullingMode modes[] = {
+        CullingMode::Sphere,
+        CullingMode::AABB,
+        CullingMode::Ellipsoid,
+        CullingMode::Hybrid
+    };
+
+    const char* modeNames[] = {
+        "Sphere Cutoff Consistency",
+        "AABB Cutoff Consistency",
+        "Ellipsoid Cutoff Consistency",
+        "Hybrid Cutoff Consistency"
+    };
+
+    for (size_t i = 0; i < 4; i++)
+    {
+        settings.cullingMode = modes[i];
+
+        settings.cutoff = 1.0f;
+        visibility.update(gaussians, projection * view, settings);
+        bool oneSigmaCulled = visibility.getVisibleIndices().empty();
+
+        settings.cutoff = 3.0f;
+        visibility.update(gaussians, projection * view, settings);
+        bool threeSigmaVisible = visibility.getVisibleIndices() == std::vector<uint32_t>{0};
+
+        results.report(modeNames[i], oneSigmaCulled && threeSigmaVisible);
+    }
+
+    // Verify LOD requires complete camera information
+    settings.lodMode = LODMode::Sphere;
+    bool invalidLODRejected = false;
+
+    try
+    {
+        visibility.update(gaussians, projection * view, settings);
+    }
+    catch (const std::invalid_argument&)
+    {
+        invalidLODRejected = true;
+    }
+
+    results.report("Incomplete LOD Parameters", invalidLODRejected);
+
+    // Verify cutoff affects both LOD projection methods
+    gaussians = {
+        GaussianBounds::create(
+            { 0.0f, 0.0f, -10.0f },
+            glm::vec3(0.01f),
+            glm::mat3(0.0001f)
+        )
+    };
+
+    settings.cullingMode = CullingMode::Disabled;
+    settings.minProjectedRadius = 1.0f;
+
+    LODMode lodModes[] = { LODMode::Sphere, LODMode::Ellipsoid };
+    const char* lodNames[] = { "Sphere LOD Cutoff", "Ellipsoid LOD Cutoff" };
+
+    for (size_t i = 0; i < 2; i++)
+    {
+        settings.lodMode = lodModes[i];
+
+        settings.cutoff = 1.0f;
+        visibility.update(gaussians, view, projection, 1080, 1080, 0.1f, settings);
+        bool oneSigmaCulled = visibility.getVisibleIndices().empty();
+
+        settings.cutoff = 3.0f;
+        visibility.update(gaussians, view, projection, 1080, 1080, 0.1f, settings);
+        bool threeSigmaVisible = visibility.getVisibleIndices() == std::vector<uint32_t>{0};
+
+        results.report(lodNames[i], oneSigmaCulled && threeSigmaVisible);
+    }
 }
 #pragma endregion
 
@@ -873,6 +1082,9 @@ int main()
     runCameraTests(projection, results);
     runVisibilityTests(projection, results);
     runScreenSpaceTests(results);
+    runEllipsoidProjectionTests(results);
+    runLODTests(results);
+    runIntegrationTests(results);
 
     std::cout << "\nResults: "
         << results.passed << "/" << results.total

@@ -58,7 +58,7 @@ bool Frustum::intersectsAABB(const glm::vec3& center, const glm::vec3& halfExten
 	for (const Plane& plane : planes)
 	{
 		float distance = plane.signedDistance(center);
-		if (distance >= 0.0f) continue; // will evaluate if this helps or hurts performance
+		if (distance >= 0.0f) continue;
 		float radius = glm::dot(glm::abs(plane.normal), halfExtents);
 		if (distance < -radius) return false;
 	}
@@ -72,7 +72,7 @@ bool Frustum::intersectsEllipsoid(const glm::vec3& center, const glm::mat3& cova
 	for (const Plane& plane : planes)
 	{
 		float distance = plane.signedDistance(center);
-		if (distance >= 0.0f) continue; // will evaluate if this helps or hurts performance
+		if (distance >= 0.0f) continue;
 		float variance = glm::dot(plane.normal, covariance * plane.normal);
 		variance = glm::max(variance, 0.0f);
 		if (distance * distance > cutoffSquared * variance) return false;

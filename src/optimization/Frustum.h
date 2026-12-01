@@ -1,5 +1,4 @@
 #pragma once
-
 #include <array>
 #include <glm/glm.hpp>
 
@@ -13,10 +12,7 @@ public:
 		float distance;
 		float signedDistance(const glm::vec3& point) const;
 	};
-	enum PlaneIndex
-	{
-		Left = 0, Right, Bottom, Top, Near, Far, PlaneCount
-	};
+	enum PlaneIndex { Left = 0, Right, Bottom, Top, Near, Far, PlaneCount };
 	// Extract the frustum planes from a view-projection matrix
 	void update(const glm::mat4& viewProjection);
 
