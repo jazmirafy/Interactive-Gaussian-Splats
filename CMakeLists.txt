@@ -24,6 +24,7 @@ src/main.cpp
     src/optimization/Frustum.cpp
     src/optimization/GaussianVisibility.cpp
     src/optimization/ScreenSpace.cpp
+    src/optimization/RenderBenchmark.cpp
 )
 
 target_include_directories(InteractiveGaussianSplats PRIVATE src)

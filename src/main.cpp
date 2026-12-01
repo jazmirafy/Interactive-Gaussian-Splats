@@ -2,6 +2,7 @@
 #include "gaussian/PlyLoader.hpp"
 #include "render/GaussianRenderer.hpp"
 #include "optimization/GaussianVisibility.h"
+#include "optimization/RenderBenchmark.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -135,123 +136,135 @@ int main(int argc, char** argv)
     {
         render::GaussianRenderer renderer;
         renderer.initialize(std::filesystem::path(IGS_SHADER_DIR));
-
-        gaussian::GaussianSet data;
-        if (argc > 1)
+        if (argc > 1 && std::string(argv[1]) == "--benchmark")
         {
-            gaussian::PlyLoadResult loaded = gaussian::PlyLoader().load(argv[1]);
-            data = std::move(loaded.data);
-            for (const std::string& warning : loaded.warnings)
-            {
-                std::cerr << "ply warning " << warning << '\n';
-            }
-            std::cout << "loaded gaussians " << data.values.size() << '\n';
+            runRenderBenchmarks(window, renderer);
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
         }
         else
         {
-            //data = makeDemoGaussians();
-            //std::cout << "using demo gaussians " << data.values.size() << '\n';
-            data = makeOptimizationDemoGaussians();
-            std::cout << "using optimization demo gaussians " << data.values.size() << '\n';
-        }
-
-        renderer.setGaussians(&data);
-        // Precompute visibility bounds for all Gaussians
-        std::vector<GaussianBounds> bounds;
-        bounds.reserve(data.values.size());
-
-        for (const gaussian::Gaussian& value : data.values)
-        {
-            bounds.push_back(GaussianBounds::create(
-                value.position,
-                value.scale,
-                gaussian::covariance(value),
-                value.opacity
-            ));
-        }
-        // Initialize visibility and optimization settings
-        GaussianVisibility visibility;
-        VisibilitySettings visibilitySettings;
-        visibilitySettings.cullingMode = CullingMode::Sphere;
-        visibilitySettings.cutoff = 3.0f;
-        visibilitySettings.lodMode = LODMode::Disabled;
-        visibilitySettings.minProjectedRadius = 0.5f;
-        visibilitySettings.enableOpacityFiltering = false;
-        visibilitySettings.minOpacity = 0.01f;
-
-        visibilitySettings.cullingMode = CullingMode::Hybrid;
-        visibilitySettings.cutoff = 3.0f;
-        visibilitySettings.lodMode = LODMode::Ellipsoid;
-        visibilitySettings.minProjectedRadius = 0.5f;
-        visibilitySettings.enableOpacityFiltering = true;
-        visibilitySettings.minOpacity = 0.01f;
-
-        // Supply the visible-index collection to the renderer
-        renderer.setDrawOrder(&visibility.getVisibleIndices());
-
-        const float nearPlane = 0.01f;
-        const float farPlane = 100.0f;
-        const glm::mat4 view = glm::lookAt(
-            glm::vec3(0.0f, 0.0f, 2.2f),
-            glm::vec3(0.0f),
-            glm::vec3(0.0f, 1.0f, 0.0f)
-        );
-
-        double lastStatsTime = glfwGetTime();
-
-        while (glfwWindowShouldClose(window) == GLFW_FALSE)
-        {
-            glfwPollEvents();
-
-            int viewportWidth, viewportHeight;
-            glfwGetFramebufferSize(window, &viewportWidth, &viewportHeight);
-
-            if (viewportWidth <= 0 || viewportHeight <= 0) continue;
-
-            const glm::mat4 projection = glm::perspective(
-                glm::radians(45.0f),
-                static_cast<float>(viewportWidth) / viewportHeight,
-                nearPlane,
-                farPlane
-            );
-
-            // Update visibility before rendering
-            visibility.update(
-                bounds,
-                view,
-                projection,
-                viewportWidth,
-                viewportHeight,
-                nearPlane,
-                visibilitySettings
-            );
-
-            glViewport(0, 0, viewportWidth, viewportHeight);
-            glClearColor(0.025f, 0.03f, 0.05f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-
-            renderer.draw(view, projection);
-
-            glfwSwapBuffers(window);
-
-            // Report visibility statistics once per second
-            double currentTime = glfwGetTime();
-
-            if (currentTime - lastStatsTime >= 1.0)
+            gaussian::GaussianSet data;
+            if (argc > 1 && std::string(argv[1]) == "--optimization-demo")
             {
-                const VisibilityStats& stats = visibility.getStats();
-
-                std::cout
-                    << "Visible: " << stats.visibleGaussians
-                    << "/" << stats.totalGaussians
-                    << " | Frustum: " << stats.frustumCulled
-                    << " | LOD: " << stats.lodCulled
-                    << " | Opacity: " << stats.opacityCulled
-                    << " | Culled: " << stats.cullingPercentage << "%"
-                    << " | Visibility: " << stats.milliseconds << " ms\n";
-
-                lastStatsTime = currentTime;
+                data = makeOptimizationDemoGaussians();
+                std::cout << "using optimization demo gaussians " << data.values.size() << '\n';
             }
+            else if (argc > 1)
+            {
+                gaussian::PlyLoadResult loaded = gaussian::PlyLoader().load(argv[1]);
+                data = std::move(loaded.data);
+                for (const std::string& warning : loaded.warnings)
+                {
+                    std::cerr << "ply warning " << warning << '\n';
+                }
+                std::cout << "loaded gaussians " << data.values.size() << '\n';
+            }
+            else
+            {
+                data = makeDemoGaussians();
+                std::cout << "using demo gaussians " << data.values.size() << '\n';
+            }
+
+            renderer.setGaussians(&data);
+            // Precompute visibility bounds for all Gaussians
+            std::vector<GaussianBounds> bounds;
+            bounds.reserve(data.values.size());
+
+            for (const gaussian::Gaussian& value : data.values)
+            {
+                bounds.push_back(GaussianBounds::create(
+                    value.position,
+                    value.scale,
+                    gaussian::covariance(value),
+                    value.opacity
+                ));
+            }
+            // Initialize visibility and optimization settings
+            GaussianVisibility visibility;
+            VisibilitySettings visibilitySettings;
+            //visibilitySettings.cullingMode = CullingMode::Sphere;
+            //visibilitySettings.cutoff = 3.0f;
+            //visibilitySettings.lodMode = LODMode::Disabled;
+            //visibilitySettings.minProjectedRadius = 0.5f;
+            //visibilitySettings.enableOpacityFiltering = false;
+            //visibilitySettings.minOpacity = 0.01f;
+
+            //visibilitySettings.cullingMode = CullingMode::Hybrid;
+            //visibilitySettings.cutoff = 3.0f;
+            //visibilitySettings.lodMode = LODMode::Ellipsoid;
+            //visibilitySettings.minProjectedRadius = 0.5f;
+            //visibilitySettings.enableOpacityFiltering = true;
+            //visibilitySettings.minOpacity = 0.01f;
+
+            // Supply the visible-index collection to the renderer
+            renderer.setDrawOrder(&visibility.getVisibleIndices());
+
+            const float nearPlane = 0.01f;
+            const float farPlane = 100.0f;
+            const glm::mat4 view = glm::lookAt(
+                glm::vec3(0.0f, 0.0f, 2.2f),
+                glm::vec3(0.0f),
+                glm::vec3(0.0f, 1.0f, 0.0f)
+            );
+
+            double lastStatsTime = glfwGetTime();
+
+            while (glfwWindowShouldClose(window) == GLFW_FALSE)
+            {
+                glfwPollEvents();
+
+                int viewportWidth, viewportHeight;
+                glfwGetFramebufferSize(window, &viewportWidth, &viewportHeight);
+
+                if (viewportWidth <= 0 || viewportHeight <= 0) continue;
+
+                const glm::mat4 projection = glm::perspective(
+                    glm::radians(45.0f),
+                    static_cast<float>(viewportWidth) / viewportHeight,
+                    nearPlane,
+                    farPlane
+                );
+
+                // Update visibility before rendering
+                visibility.update(
+                    bounds,
+                    view,
+                    projection,
+                    viewportWidth,
+                    viewportHeight,
+                    nearPlane,
+                    visibilitySettings
+                );
+
+                glViewport(0, 0, viewportWidth, viewportHeight);
+                glClearColor(0.025f, 0.03f, 0.05f, 1.0f);
+                glClear(GL_COLOR_BUFFER_BIT);
+
+                renderer.draw(view, projection);
+
+                glfwSwapBuffers(window);
+
+                // Report visibility statistics once per second
+                double currentTime = glfwGetTime();
+
+                if (currentTime - lastStatsTime >= 1.0)
+                {
+                    const VisibilityStats& stats = visibility.getStats();
+
+                    std::cout
+                        << "Visible: " << stats.visibleGaussians
+                        << "/" << stats.totalGaussians
+                        << " | Frustum: " << stats.frustumCulled
+                        << " | LOD: " << stats.lodCulled
+                        << " | Opacity: " << stats.opacityCulled
+                        << " | Culled: " << stats.cullingPercentage << "%"
+                        << " | Visibility: " << stats.milliseconds << " ms\n";
+
+                    lastStatsTime = currentTime;
+                }
+            }
+            renderer.setDrawOrder(nullptr);
+            renderer.setGaussians(nullptr);
         }
     }
     catch (const std::exception& error)
