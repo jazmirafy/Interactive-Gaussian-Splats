@@ -33,6 +33,7 @@ target_include_directories(InteractiveGaussianSplats PRIVATE src)
 target_compile_definitions(InteractiveGaussianSplats PRIVATE
     IGS_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
 )
+ "src/Camera/camera.h" "src/Camera/camera.cpp" "src/Camera/cameraController.cpp" "src/Camera/cameraController.h" "src/Viewer/viewer.h" "src/Viewer/viewer.cpp" "src/Viewer/viewerSettings.h"  "src/Viewer/viewerUI.h")
 
 target_link_libraries(InteractiveGaussianSplats PRIVATE
 glfw
