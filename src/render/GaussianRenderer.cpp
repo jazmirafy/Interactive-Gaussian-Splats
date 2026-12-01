@@ -102,7 +102,7 @@ void GaussianRenderer::updateProjectedBuffer(const glm::mat4& view, const glm::m
         instanceCount_ = 0;
         return;
     }
-    const bool useExternalOrder = drawOrder_ != nullptr && !drawOrder_->empty();
+    const bool useExternalOrder = drawOrder_ != nullptr;
     const std::size_t count = useExternalOrder ? drawOrder_->size() : gaussians_->values.size();
     projected.reserve(count);
     const glm::mat3 viewLinear(view);
