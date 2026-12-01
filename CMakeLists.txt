@@ -25,6 +25,7 @@ src/main.cpp
     src/optimization/GaussianVisibility.cpp
     src/optimization/ScreenSpace.cpp
     src/optimization/RenderBenchmark.cpp
+    src/DepthSort/DepthSortingAndTransparency.cpp
 )
 
 target_include_directories(InteractiveGaussianSplats PRIVATE src)

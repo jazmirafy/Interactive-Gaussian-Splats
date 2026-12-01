@@ -8,7 +8,6 @@
 // DepthSortingAndTransparency. 
 namespace DSAT
 {
-
     // PLACEHOLDER STRUCT
     struct Ellipsoid
     {
