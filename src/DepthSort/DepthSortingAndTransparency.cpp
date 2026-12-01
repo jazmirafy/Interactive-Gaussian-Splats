@@ -68,7 +68,7 @@ namespace DSAT
         // assign depth irrespective of z sign
         glm::mat3 jacobian(0.0f);
         jacobian[0][0] = fx / std::abs(z);
-        jacobian[1][1] = fy / std::abs(z);
+        jacobian[1][1] = -fy / std::abs(z); // project compatability sign change
         jacobian[2][0] = (fx * view_pos.x) / z2;
         jacobian[2][1] = (fy * view_pos.y) / z2;
 
@@ -98,7 +98,7 @@ namespace DSAT
         const float radiusPx = 3.0f * std::sqrt(lambdaMax);
 
         const float u = fx * (view_pos.x / std::abs(z)) + 0.5f * camera.view_width;
-        const float v = fy * (view_pos.y / std::abs(z)) + 0.5f * camera.view_height;
+		const float v = -fy * (view_pos.y / std::abs(z)) + 0.5f * camera.view_height; // project compatability sign change
 
         const glm::vec2 minBound = glm::max(glm::vec2(0.0f), glm::vec2(u, v) - glm::vec2(radiusPx));
         const glm::vec2 maxBound = glm::min(glm::vec2(camera.view_width - 1.0f, camera.view_height - 1.0f), glm::vec2(u, v) + glm::vec2(radiusPx));

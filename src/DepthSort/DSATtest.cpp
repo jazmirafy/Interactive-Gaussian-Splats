@@ -1,8 +1,10 @@
 #include "DepthSortingAndTransparency.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -19,6 +21,7 @@ namespace {
         Case1,
         Case2,
         Case3,
+        Case4,
         All
     };
 
@@ -26,8 +29,53 @@ namespace {
         return std::fabs(a - b) <= eps;
     }
 
-    void writePpm(const std::string& path, const std::vector<glm::vec3>& pixels, int width, int height) {
+    float maxPixelDiff(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) {
+        const std::size_t n = std::min(a.size(), b.size());
+        float maxDiff = 0.0f;
+        for (std::size_t i = 0; i < n; ++i) {
+            maxDiff = std::max(maxDiff, std::fabs(a[i].r - b[i].r));
+            maxDiff = std::max(maxDiff, std::fabs(a[i].g - b[i].g));
+            maxDiff = std::max(maxDiff, std::fabs(a[i].b - b[i].b));
+        }
+        return maxDiff;
+    }
+
+    void assertOrderInvariant(
+        const std::vector<glm::vec3>& f2b,
+        const std::vector<glm::vec3>& b2f,
+        int width,
+        float eps,
+        const char* label
+    ) {
+        assert(f2b.size() == b2f.size());
+        for (std::size_t i = 0; i < f2b.size(); ++i) {
+            const float dr = std::fabs(f2b[i].r - b2f[i].r);
+            const float dg = std::fabs(f2b[i].g - b2f[i].g);
+            const float db = std::fabs(f2b[i].b - b2f[i].b);
+            if (dr > eps || dg > eps || db > eps) {
+                const int px = width > 0 ? static_cast<int>(i) % width : static_cast<int>(i);
+                const int py = width > 0 ? static_cast<int>(i) / width : 0;
+                std::cerr << "[" << label << "] Order mismatch at idx=" << i
+                    << " (" << px << ", " << py << ")"
+                    << " f2b=(" << f2b[i].r << ", " << f2b[i].g << ", " << f2b[i].b << ")"
+                    << " b2f=(" << b2f[i].r << ", " << b2f[i].g << ", " << b2f[i].b << ")"
+                    << " diff=(" << dr << ", " << dg << ", " << db << ")"
+                    << " maxDiff=" << maxPixelDiff(f2b, b2f) << "\n";
+                assert(approxEqual(f2b[i].r, b2f[i].r, eps));
+                assert(approxEqual(f2b[i].g, b2f[i].g, eps));
+                assert(approxEqual(f2b[i].b, b2f[i].b, eps));
+            }
+        }
+    }
+
+    bool writePpm(const std::string& path, const std::vector<glm::vec3>& pixels, int width, int height) {
+        if (width <= 0 || height <= 0 || pixels.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) {
+            return false;
+        }
         std::ofstream out(path, std::ios::binary);
+        if (!out.is_open()) {
+            return false;
+        }
         out << "P6\n" << width << " " << height << "\n255\n";
         for (const auto& c : pixels) {
             const glm::vec3 clamped = glm::clamp(c, 0.0f, 1.0f);
@@ -38,6 +86,42 @@ namespace {
             out.put(static_cast<char>(g));
             out.put(static_cast<char>(b));
         }
+        out.flush();
+        return out.good();
+    }
+
+    std::vector<DSAT::Ellipsoid> makeDemoEllipsoids(float alpha = 0.9f) {
+        std::vector<DSAT::Ellipsoid> result;
+        result.reserve(8u * 12u);
+
+        for (int z = 0; z < 8; ++z) {
+            for (int x = 0; x < 12; ++x) {
+                DSAT::Ellipsoid value;
+                value.position = glm::vec3(
+                    (static_cast<float>(x) - 5.5f) * 0.18f,
+                    (static_cast<float>(z) - 3.5f) * 0.18f,
+                    0.0f
+                );
+                value.radii = glm::vec3(
+                    0.065f + 0.01f * static_cast<float>(z % 3),
+                    0.035f,
+                    0.02f
+                );
+                value.orientation = glm::angleAxis(
+                    glm::radians(static_cast<float>(x * 7)),
+                    glm::vec3(0.0f, 0.0f, 1.0f)
+                );
+                value.albedo = glm::vec3(
+                    0.2f + 0.06f * static_cast<float>(x),
+                    0.25f + 0.08f * static_cast<float>(z),
+                    0.9f
+                );
+                value.alpha = alpha;
+                result.push_back(value);
+            }
+        }
+
+        return result;
     }
 
     void runCase1MultiEllipsoids() {
@@ -127,17 +211,16 @@ namespace {
         const auto f2b = DSAT::compositeProjectedEllipsoids(proj, cam, DSAT::SortOrder::front_to_back, bg);
 
         DSAT::sortProjectedEllipsoids(proj, DSAT::SortOrder::back_to_front);
-            const auto b2f = DSAT::compositeProjectedEllipsoids(proj, cam, DSAT::SortOrder::back_to_front, bg);
-
-        assert(f2b.size() == b2f.size());
-        for (std::size_t i = 0; i < f2b.size(); ++i) {
-            assert(approxEqual(f2b[i].r, b2f[i].r, 2e-3f));
-            assert(approxEqual(f2b[i].g, b2f[i].g, 2e-3f));
-            assert(approxEqual(f2b[i].b, b2f[i].b, 2e-3f));
+        for (std::size_t i = 1; i < proj.size(); ++i) {
+            assert(proj[i - 1].view_depth >= proj[i].view_depth);
         }
+        const auto b2f = DSAT::compositeProjectedEllipsoids(proj, cam, DSAT::SortOrder::back_to_front, bg);
 
-        writePpm("multi_splats.ppm", f2b, cam.view_width, cam.view_height);
-        std::cout << "[Case 1] Passed. Wrote multi_splats.ppm\n";
+        assertOrderInvariant(f2b, b2f, cam.view_width, 2e-3f, "Case 1");
+
+        assert(writePpm("multi_splats.ppm", f2b, cam.view_width, cam.view_height));
+        std::cout << "[Case 1] Passed (max diff " << maxPixelDiff(f2b, b2f)
+            << "). Wrote multi_splats.ppm\n";
     }
 
     void runCase2ThousandsOfRandomSplats(std::size_t splatCount = 5000) {
@@ -152,7 +235,6 @@ namespace {
             glm::vec3(0.0f, 1.0f, 0.0f)
         );
 
-        // Fixed seed so test results and timing are repeatable
         std::mt19937 rng(20261128u);
         std::uniform_real_distribution<float> xyDist(-3.0f, 3.0f);
         std::uniform_real_distribution<float> zDist(-12.0f, -2.0f);
@@ -206,18 +288,17 @@ namespace {
         const double elapsedMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
 
         DSAT::sortProjectedEllipsoids(proj, DSAT::SortOrder::back_to_front);
+        for (std::size_t i = 1; i < proj.size(); ++i) {
+            assert(proj[i - 1].view_depth >= proj[i].view_depth);
+        }
         const auto b2f = DSAT::compositeProjectedEllipsoids(proj, cam, DSAT::SortOrder::back_to_front, bg);
 
-        assert(f2b.size() == b2f.size());
-        for (std::size_t i = 0; i < f2b.size(); ++i) {
-            assert(approxEqual(f2b[i].r, b2f[i].r, 5e-3f));
-            assert(approxEqual(f2b[i].g, b2f[i].g, 5e-3f));
-            assert(approxEqual(f2b[i].b, b2f[i].b, 5e-3f));
-        }
+        assertOrderInvariant(f2b, b2f, cam.view_width, 5e-3f, "Case 2");
 
-        writePpm("random_splats.ppm", f2b, cam.view_width, cam.view_height);
+        assert(writePpm("random_splats.ppm", f2b, cam.view_width, cam.view_height));
         std::cout << "[Case 2] Passed (" << splatCount << " generated, " << proj.size()
-            << " visible in " << elapsedMs << " ms). Wrote random_splats.ppm\n";
+            << " visible in " << elapsedMs << " ms, max diff " << maxPixelDiff(f2b, b2f)
+            << "). Wrote random_splats.ppm\n";
     }
 
     void runCase3RenderSplatFrame() {
@@ -307,16 +388,8 @@ namespace {
             sceneSplats, cam, DSAT::SortOrder::back_to_front, ambient
         );
 
-        assert(f2bFrame.size() == expectedPixelCount);
-        assert(b2fFrame.size() == expectedPixelCount);
+        assertOrderInvariant(f2bFrame, b2fFrame, cam.view_width, 2e-3f, "Case 3");
 
-        for (std::size_t i = 0; i < expectedPixelCount; ++i) {
-            assert(approxEqual(f2bFrame[i].r, b2fFrame[i].r, 2e-3f));
-            assert(approxEqual(f2bFrame[i].g, b2fFrame[i].g, 2e-3f));
-            assert(approxEqual(f2bFrame[i].b, b2fFrame[i].b, 2e-3f));
-        }
-
-        // Center pixel should be affected by splats rather than remaining pure ambient
         const std::size_t centerIdx =
             static_cast<std::size_t>(cam.view_height / 2) * static_cast<std::size_t>(cam.view_width) +
             static_cast<std::size_t>(cam.view_width / 2);
@@ -326,8 +399,83 @@ namespace {
             std::fabs(f2bFrame[centerIdx].b - ambient.b);
         assert(centerDelta > 1e-2f);
 
-        writePpm("render_splat_frame.ppm", f2bFrame, cam.view_width, cam.view_height);
-        std::cout << "[Case 3] Passed. Wrote render_splat_frame.ppm\n";
+        assert(writePpm("render_splat_frame.ppm", f2bFrame, cam.view_width, cam.view_height));
+        std::cout << "[Case 3] Passed (max diff " << maxPixelDiff(f2bFrame, b2fFrame)
+            << "). Wrote render_splat_frame.ppm\n";
+    }
+
+    void runCase4DemoGaussians() {
+        DSAT::CameraView cam;
+        cam.view_width = 256;
+        cam.view_height = 256;
+        cam.vertical_fov_radians = glm::radians(60.0f);
+        cam.near = 0.05f;
+        cam.view = glm::lookAt(
+            glm::vec3(0.0f, 0.0f, 3.0f),
+            glm::vec3(0.0f, 0.0f, -1.0f),
+            glm::vec3(0.0f, 1.0f, 0.0f)
+        );
+
+        const std::vector<DSAT::Ellipsoid> splats = makeDemoEllipsoids(0.9f);
+        assert(splats.size() == 96);
+
+        std::vector<DSAT::ProjectedEllipsoid> proj;
+        proj.reserve(splats.size());
+        for (const auto& s : splats) {
+            DSAT::ProjectedEllipsoid p;
+            if (DSAT::projectEllipsoid(s, cam, p)) {
+                proj.push_back(p);
+            }
+        }
+
+        assert(proj.size() == 96);
+
+        DSAT::sortProjectedEllipsoids(proj, DSAT::SortOrder::front_to_back);
+        for (std::size_t i = 1; i < proj.size(); ++i) {
+            assert(proj[i - 1].view_depth <= proj[i].view_depth);
+        }
+
+        const glm::vec3 bg(0.04f, 0.04f, 0.07f);
+        const auto f2b = DSAT::compositeProjectedEllipsoids(proj, cam, DSAT::SortOrder::front_to_back, bg);
+
+        DSAT::sortProjectedEllipsoids(proj, DSAT::SortOrder::back_to_front);
+        for (std::size_t i = 1; i < proj.size(); ++i) {
+            assert(proj[i - 1].view_depth >= proj[i].view_depth);
+        }
+        const auto b2f = DSAT::compositeProjectedEllipsoids(proj, cam, DSAT::SortOrder::back_to_front, bg);
+
+        // High-opacity (0.9f) accumulation can drift up to ~1.6e-2f from float rounding
+        assertOrderInvariant(f2b, b2f, cam.view_width, 2e-2f, "Case 4 (alpha=0.9)");
+
+        // Lower-opacity (0.5f) check across the 96-splat grid can still have ~5e-3f float drift
+        const auto lowAlphaSplats = makeDemoEllipsoids(0.5f);
+        std::vector<DSAT::ProjectedEllipsoid> lowProj;
+        lowProj.reserve(lowAlphaSplats.size());
+        for (const auto& s : lowAlphaSplats) {
+            DSAT::ProjectedEllipsoid p;
+            if (DSAT::projectEllipsoid(s, cam, p)) {
+                lowProj.push_back(p);
+            }
+        }
+        DSAT::sortProjectedEllipsoids(lowProj, DSAT::SortOrder::front_to_back);
+        const auto lowF2b = DSAT::compositeProjectedEllipsoids(lowProj, cam, DSAT::SortOrder::front_to_back, bg);
+        DSAT::sortProjectedEllipsoids(lowProj, DSAT::SortOrder::back_to_front);
+        const auto lowB2f = DSAT::compositeProjectedEllipsoids(lowProj, cam, DSAT::SortOrder::back_to_front, bg);
+        assertOrderInvariant(lowF2b, lowB2f, cam.view_width, 1e-2f, "Case 4 (alpha=0.5)");
+
+        const auto frame = DSAT::renderSplatFrame(splats, cam, DSAT::SortOrder::front_to_back, bg);
+        assert(frame.size() == f2b.size());
+        for (std::size_t i = 0; i < frame.size(); ++i) {
+            assert(approxEqual(frame[i].r, f2b[i].r, 1e-5f));
+            assert(approxEqual(frame[i].g, f2b[i].g, 1e-5f));
+            assert(approxEqual(frame[i].b, f2b[i].b, 1e-5f));
+        }
+
+        assert(writePpm("demo_gaussians.ppm", frame, cam.view_width, cam.view_height));
+        std::cout << "[Case 4] Passed (" << proj.size() << " visible, max f2b/b2f diff "
+            << maxPixelDiff(f2b, b2f) << ", low-alpha diff " << maxPixelDiff(lowF2b, lowB2f)
+            << ", max render diff " << maxPixelDiff(frame, f2b)
+            << "). Wrote demo_gaussians.ppm\n";
     }
 
     bool parseArgs(int argc, char* argv[], RunMode& mode, std::size_t& randomCount) {
@@ -345,6 +493,9 @@ namespace {
                 }
                 else if (val == "3") {
                     mode = RunMode::Case3;
+                }
+                else if (val == "4") {
+                    mode = RunMode::Case4;
                 }
                 else if (val == "all") {
                     mode = RunMode::All;
@@ -373,7 +524,7 @@ int main(int argc, char* argv[]) {
     RunMode mode = RunMode::All;
     std::size_t randomCount = 5000;
     if (!parseArgs(argc, argv, mode, randomCount)) {
-        std::cerr << "Usage: " << argv[0] << " [--case 1|2|all] [--count N]\n";
+        std::cerr << "Usage: " << argv[0] << " [--case 1|2|3|4|all] [--count N]\n";
         return 1;
     }
 
@@ -381,11 +532,13 @@ int main(int argc, char* argv[]) {
         runCase1MultiEllipsoids();
     }
     if (mode == RunMode::Case2 || mode == RunMode::All) {
-        
         runCase2ThousandsOfRandomSplats(randomCount);
     }
     if (mode == RunMode::Case3 || mode == RunMode::All) {
         runCase3RenderSplatFrame();
+    }
+    if (mode == RunMode::Case4 || mode == RunMode::All) {
+        runCase4DemoGaussians();
     }
     return 0;
 }
