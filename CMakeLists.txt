@@ -15,7 +15,7 @@ find_package(imgui CONFIG REQUIRED)
 
 add_executable(InteractiveGaussianSplats
 src/main.cpp
-)
+ "src/Camera/camera.h" "src/Camera/camera.cpp" "src/Camera/cameraController.cpp" "src/Camera/cameraController.h" "src/Viewer/viewer.h" "src/Viewer/viewer.cpp" "src/Viewer/viewerSettings.h"  "src/Viewer/viewerUI.h")
 
 target_link_libraries(InteractiveGaussianSplats PRIVATE
 glfw
