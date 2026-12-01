@@ -1,6 +1,7 @@
 {
   "name": "interactive-gaussian-splats",
   "version-string": "1.0.0",
+  "builtin-baseline": "190561ca0c9425270763748d645d7ba4ba66fa3f",
   "dependencies": [
     "glfw3",
     "glm",
@@ -13,4 +14,7 @@
     }
   ],
   "builtin-baseline": "ba33ef1a2fb3c6519e819cd767bb8fd1677f1323"
+    },
+    "glad"
+  ]
 }

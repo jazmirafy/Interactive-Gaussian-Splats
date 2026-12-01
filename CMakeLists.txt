@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.25)
 
 project(InteractiveGaussianSplats
 VERSION 1.0.0
@@ -12,13 +13,47 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
+find_package(glad CONFIG REQUIRED)
 
 add_executable(InteractiveGaussianSplats
 src/main.cpp
  "src/Camera/camera.h" "src/Camera/camera.cpp" "src/Camera/cameraController.cpp" "src/Camera/cameraController.h" "src/Viewer/viewer.h" "src/Viewer/viewer.cpp" "src/Viewer/viewerSettings.h"  "src/Viewer/viewerUI.h")
+    src/gaussian/Gaussian.cpp
+    src/gaussian/PlyLoader.cpp
+    src/render/GaussianRenderer.cpp
+    src/render/ShaderProgram.cpp
+    src/optimization/Frustum.cpp
+    src/optimization/GaussianVisibility.cpp
+    src/optimization/ScreenSpace.cpp
+    src/optimization/RenderBenchmark.cpp
+    src/DepthSort/DepthSortingAndTransparency.cpp
+)
+
+target_include_directories(InteractiveGaussianSplats PRIVATE src)
+
+target_compile_definitions(InteractiveGaussianSplats PRIVATE
+    IGS_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+)
 
 target_link_libraries(InteractiveGaussianSplats PRIVATE
 glfw
 glm::glm
 imgui::imgui
+    glad::glad
+)
+
+# Visibility and optimization testing
+add_executable(OptimizationTests
+    tests/OptimizationTests.cpp
+    src/optimization/Frustum.cpp
+    src/optimization/GaussianVisibility.cpp
+    src/optimization/ScreenSpace.cpp
+)
+
+target_include_directories(OptimizationTests PRIVATE
+    src
+)
+
+target_link_libraries(OptimizationTests PRIVATE
+    glm::glm
 )
