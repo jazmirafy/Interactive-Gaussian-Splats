@@ -22,9 +22,54 @@ void Camera::Rotate(float yaw_, float pitch_)
     pitch = std::clamp(pitch, -89.0f, 89.0f);
     UpdateCameraVectors();
 }
+void Camera::SetOrbitTarget(const glm::vec3& target)
+{
+    orbitTarget = target;
+    orbitDistance = std::max(0.05f, glm::length(position - orbitTarget));
+}
+void Camera::Orbit(float mouseDeltaX, float mouseDeltaY, float sensitivity)
+{
+    if (!orbitMode) return;
+    Rotate(mouseDeltaX * sensitivity, -mouseDeltaY * sensitivity);
+    position = orbitTarget - GetForward() * orbitDistance;
+}
+void Camera::Pan(float mouseDeltaX, float mouseDeltaY)
+{
+    const float viewportHeight = static_cast<float>(std::max(1, height));
+    const float worldPerPixel = 2.0f * orbitDistance * std::tan(glm::radians(fov) * 0.5f) / viewportHeight;
+    const glm::vec3 offset = (-GetRight() * mouseDeltaX + GetUp() * mouseDeltaY) * worldPerPixel;
+    position += offset;
+    orbitTarget += offset;
+}
+void Camera::Zoom(float wheelDelta, float flySpeed)
+{
+    if (orbitMode)
+    {
+        orbitDistance = std::clamp(orbitDistance * std::exp(-wheelDelta * 0.16f), 0.02f, 1.0e6f);
+        position = orbitTarget - GetForward() * orbitDistance;
+    }
+    else
+    {
+        position += GetForward() * (wheelDelta * flySpeed * 0.2f);
+    }
+}
+void Camera::SetOrbitMode(bool enabled)
+{
+    if (enabled == orbitMode) return;
+    orbitMode = enabled;
+    if (orbitMode)
+    {
+        orbitTarget = position + GetForward() * orbitDistance;
+        orbitDistance = std::max(0.05f, glm::length(position - orbitTarget));
+    }
+}
+bool Camera::IsOrbitMode() const { return orbitMode; }
 void Camera::Reset()
 {
     position = glm::vec3(0.0f);
+    orbitTarget = glm::vec3(0.0f);
+    orbitDistance = 3.0f;
+    orbitMode = true;
 
     yaw = -90.0f;
     pitch = 0.0f;
@@ -51,8 +96,8 @@ void Camera::SetFOV(float fov_)
 }
 void Camera::SetViewport(int width, int height)
 {
-    width = std::max(1, width);
-    height = std::max(1, height);
+    this->width = std::max(1, width);
+    this->height = std::max(1, height);
 }
 void Camera::SetClipPlanes(float nearValue, float farValue)
 {

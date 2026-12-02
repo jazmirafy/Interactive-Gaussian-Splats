@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -21,13 +22,36 @@ float displayColor(float value)
 {
     return std::clamp(0.5f + shConstant * value, 0.0f, 1.0f);
 }
+
+float readBinaryScalar(std::istream& input, const std::string& type)
+{
+    auto read = [&input](auto tag) -> float
+    {
+        using T = decltype(tag);
+        T value{};
+        if (!input.read(reinterpret_cast<char*>(&value), sizeof(T)))
+            throw std::runtime_error("truncated binary ply vertex data");
+        return static_cast<float>(value);
+    };
+    if (type == "float" || type == "float32") return read(float{});
+    if (type == "double" || type == "float64") return read(double{});
+    if (type == "uchar" || type == "uint8") return read(std::uint8_t{});
+    if (type == "char" || type == "int8") return read(std::int8_t{});
+    if (type == "ushort" || type == "uint16") return read(std::uint16_t{});
+    if (type == "short" || type == "int16") return read(std::int16_t{});
+    if (type == "uint" || type == "uint32") return read(std::uint32_t{});
+    if (type == "int" || type == "int32") return read(std::int32_t{});
+    throw std::runtime_error("unsupported binary ply property type " + type);
+}
 }
 
 namespace gaussian
 {
 PlyLoadResult PlyLoader::load(const std::filesystem::path& path) const
 {
-    std::ifstream input(path);
+    // Open in binary mode even for ASCII PLY so Windows does not translate
+    // arbitrary binary vertex bytes as text (notably 0x1A and CR/LF pairs).
+    std::ifstream input(path, std::ios::binary);
     if (!input)
     {
         throw std::runtime_error("could not open ply file " + path.string());
@@ -39,10 +63,12 @@ PlyLoadResult PlyLoader::load(const std::filesystem::path& path) const
     }
 
     std::string format;
+    std::string version;
     std::size_t vertexCount = 0;
     bool vertexElement = false;
     bool headerEnded = false;
     std::vector<std::string> names;
+    std::vector<std::string> types;
     std::unordered_map<std::string, std::size_t> indices;
 
     while (std::getline(input, line))
@@ -52,7 +78,7 @@ PlyLoadResult PlyLoader::load(const std::filesystem::path& path) const
         header >> keyword;
         if (keyword == "format")
         {
-            header >> format;
+            header >> format >> version;
         }
         else if (keyword == "element")
         {
@@ -76,6 +102,7 @@ PlyLoadResult PlyLoader::load(const std::filesystem::path& path) const
             }
             indices.emplace(name, names.size());
             names.push_back(name);
+            types.push_back(type);
         }
         else if (keyword == "end_header")
         {
@@ -84,9 +111,9 @@ PlyLoadResult PlyLoader::load(const std::filesystem::path& path) const
         }
     }
 
-    if (!headerEnded || format != "ascii 1.0")
+    if (!headerEnded || version != "1.0" || (format != "ascii" && format != "binary_little_endian"))
     {
-        throw std::runtime_error("only ascii 1.0 ply files are supported");
+        throw std::runtime_error("only ascii or binary_little_endian 1.0 ply files are supported");
     }
 
     const char* required[] = {"x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"};
@@ -112,9 +139,13 @@ PlyLoadResult PlyLoader::load(const std::filesystem::path& path) const
     for (std::size_t vertex = 0; vertex < vertexCount; ++vertex)
     {
         std::vector<float> values(names.size());
-        for (float& value : values)
+        for (std::size_t property = 0; property < values.size(); ++property)
         {
-            if (!(input >> value) || !std::isfinite(value))
+            float& value = values[property];
+            const bool read = format == "ascii"
+                ? static_cast<bool>(input >> value)
+                : (value = readBinaryScalar(input, types[property]), true);
+            if (!read || !std::isfinite(value))
             {
                 throw std::runtime_error("truncated or invalid ascii ply vertex data");
             }

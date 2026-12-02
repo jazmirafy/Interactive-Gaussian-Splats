@@ -1,5 +1,4 @@
 cmake_minimum_required(VERSION 3.25)
-cmake_minimum_required(VERSION 3.25)
 
 project(InteractiveGaussianSplats
 VERSION 1.0.0
@@ -26,14 +25,24 @@ src/main.cpp
     src/optimization/ScreenSpace.cpp
     src/optimization/RenderBenchmark.cpp
     src/DepthSort/DepthSortingAndTransparency.cpp
+    src/Camera/camera.cpp
+    src/Camera/cameraController.cpp
 )
 
 target_include_directories(InteractiveGaussianSplats PRIVATE src)
 
 target_compile_definitions(InteractiveGaussianSplats PRIVATE
     IGS_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+    IGS_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
- "src/Camera/camera.h" "src/Camera/camera.cpp" "src/Camera/cameraController.cpp" "src/Camera/cameraController.h" "src/Viewer/viewer.h" "src/Viewer/viewer.cpp" "src/Viewer/viewerSettings.h"  "src/Viewer/viewerUI.h")
+
+add_custom_command(TARGET InteractiveGaussianSplats POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:InteractiveGaussianSplats>/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/sample.ply"
+        "$<TARGET_FILE_DIR:InteractiveGaussianSplats>/assets/sample.ply"
+    VERBATIM
+)
 
 target_link_libraries(InteractiveGaussianSplats PRIVATE
 glfw

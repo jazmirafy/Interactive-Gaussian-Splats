@@ -12,13 +12,19 @@ struct CameraInput
     bool moveRight = false;
     bool moveUp = false;
     bool moveDown = false;
+    bool orbitDrag = false;
+    bool panDrag = false;
+    bool fastMove = false;
+    bool slowMove = false;
+    bool toggleOrbit = false;
 
     bool reset = false;
     bool rotateCamera = false;
 
     float mouseDeltaX = 0.0f;
     float mouseDeltaY = 0.0f;
-    float mouseSensitivity = 0.1f;
+    float wheelDelta = 0.0f;
+    float mouseSensitivity = 0.25f;
 
 };
 
@@ -29,7 +35,7 @@ public:
 
     float camSpeed = 5.0f;
     float mouseSensitivity = 0.1f;
-    float movementSpeed = 5.0f;
+    float movementSpeed = 2.0f;
 
 private:
 

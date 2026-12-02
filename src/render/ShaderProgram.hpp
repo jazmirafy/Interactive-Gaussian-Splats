@@ -17,6 +17,7 @@ public:
 
     void load(const std::filesystem::path& vertexPath, const std::filesystem::path& fragmentPath);
     void use() const;
+    GLuint id() const { return program_; }
 
 private:
     GLuint compile(GLenum type, const std::string& source) const;
