@@ -27,6 +27,7 @@ src/main.cpp
     src/DepthSort/DepthSortingAndTransparency.cpp
     src/Camera/camera.cpp
     src/Camera/cameraController.cpp
+    src/Viewer/viewer.cpp
 )
 
 target_include_directories(InteractiveGaussianSplats PRIVATE src)

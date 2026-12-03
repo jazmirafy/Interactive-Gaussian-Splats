@@ -2,6 +2,8 @@
 #include "render/GaussianRenderer.hpp"
 #include "Camera/cameraController.h"
 #include "optimization/GaussianVisibility.h"
+#include "Viewer/viewerSettings.h"
+#include "Viewer/viewer.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -271,6 +273,9 @@ int main(int argc, char** argv)
             ? "Demo Scene"
             : initialPath.filename().string();
 
+        ViewerSettings viewerSettings;
+
+
         while (!glfwWindowShouldClose(window))
         {
             glfwPollEvents();
@@ -312,6 +317,12 @@ int main(int argc, char** argv)
             const double now = glfwGetTime();
             const float deltaTime = static_cast<float>(std::min(now - previousTime, 0.1));
             previousTime = now;
+
+            // Update Gaussian Vars //
+            Viewer::UpdateViewerSettings(window, viewerSettings, deltaTime);
+            renderer.setMultipliers(viewerSettings);
+
+            // Update Free Camera //
             CameraInput input;
             input.moveForward = glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS;
             input.moveBackward = glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;
@@ -348,6 +359,8 @@ int main(int argc, char** argv)
                 gridVertexCount = uploadGrid(sceneFrame);
             }
             else cameraController.Update(camera, input, deltaTime);
+
+
 
             int width = 0, height = 0;
             glfwGetFramebufferSize(window, &width, &height);

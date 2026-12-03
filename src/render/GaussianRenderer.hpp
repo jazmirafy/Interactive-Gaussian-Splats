@@ -2,6 +2,7 @@
 
 #include "gaussian/Gaussian.hpp"
 #include "render/ShaderProgram.hpp"
+#include "Viewer/viewerSettings.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -33,6 +34,8 @@ public:
     void setDrawOrder(const std::vector<std::uint32_t>* drawOrder);
     void draw(const glm::mat4& view, const glm::mat4& projection);
 
+    void setMultipliers(const ViewerSettings& settings);
+
 private:
     void createBuffers();
     void updateProjectedBuffer(const glm::mat4& view, const glm::mat4& projection);
@@ -45,5 +48,8 @@ private:
     GLuint quadBuffer_{0};
     GLuint instanceBuffer_{0};
     std::size_t instanceCount_{0};
+
+    float mult_Scale = 1.0f;
+    float mult_Opacity = 1.0f;
 };
 }

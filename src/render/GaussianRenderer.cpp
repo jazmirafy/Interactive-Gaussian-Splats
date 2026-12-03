@@ -71,6 +71,13 @@ void GaussianRenderer::setDrawOrder(const std::vector<std::uint32_t>* drawOrder)
     drawOrder_ = drawOrder;
 }
 
+void GaussianRenderer::setMultipliers(const ViewerSettings& settings)
+{
+    mult_Opacity = settings.opacityMultiplier;
+    mult_Scale = settings.scaleMultiplier;
+}
+
+
 void GaussianRenderer::createBuffers()
 {
     constexpr float quad[] = {-1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f};
@@ -139,12 +146,19 @@ void GaussianRenderer::updateProjectedBuffer(const glm::mat4& view, const glm::m
         const glm::vec2 perpendicular(-eigen.direction.y, eigen.direction.x);
         const glm::vec4 clip = projection * view * glm::vec4(value.position, 1.0f);
         if (clip.w <= 0.0f) continue;
+
+        const glm::vec2 len_majorAxis = eigen.direction * (3.0f * std::sqrt(eigen.major) * mult_Scale);
+        const glm::vec2 len_minorAxis = perpendicular * (3.0f * std::sqrt(eigen.minor) * mult_Scale);
+        const float opacity = std::clamp(value.opacity * mult_Opacity, 0.0f, 1.0f);
+
         projected.push_back({
             glm::vec2(clip.x, clip.y) / clip.w,
-            eigen.direction * (3.0f * std::sqrt(eigen.major)),
-            perpendicular * (3.0f * std::sqrt(eigen.minor)),
+            len_majorAxis,
+            len_minorAxis,
             value.color,
-            value.opacity});
+            opacity});
+
+
     }
     instanceCount_ = projected.size();
     glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer_);
