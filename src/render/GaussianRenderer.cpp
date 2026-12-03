@@ -55,6 +55,15 @@ void GaussianRenderer::initialize(const std::filesystem::path& shaderDirectory)
 void GaussianRenderer::setGaussians(const gaussian::GaussianSet* gaussians)
 {
     gaussians_ = gaussians;
+    // Precompute world-space covariance matrices
+    cachedCovariances_.clear();
+    if (gaussians_ == nullptr)
+        return;
+    cachedCovariances_.reserve(gaussians_->values.size());
+    for (const auto& value : gaussians_->values)
+    {
+        cachedCovariances_.push_back(gaussian::covariance(value));
+    }
 }
 
 void GaussianRenderer::setDrawOrder(const std::vector<std::uint32_t>* drawOrder)
@@ -116,7 +125,7 @@ void GaussianRenderer::updateProjectedBuffer(const glm::mat4& view, const glm::m
         const glm::vec3 cameraPosition = glm::vec3(view * glm::vec4(value.position, 1.0f));
         const float depth = -cameraPosition.z;
         if (depth <= 1.0e-4f) continue;
-        const glm::mat3 cameraCovariance = viewLinear * gaussian::covariance(value) * glm::transpose(viewLinear);
+        const glm::mat3 cameraCovariance = viewLinear * cachedCovariances_[index] * glm::transpose(viewLinear);
         const float inverseDepth = 1.0f / depth;
         const float inverseDepthSquared = inverseDepth * inverseDepth;
         const glm::vec3 jacobianX(focalX * inverseDepth, 0.0f, focalX * cameraPosition.x * inverseDepthSquared);

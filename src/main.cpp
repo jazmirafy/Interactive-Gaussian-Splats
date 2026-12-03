@@ -1,6 +1,7 @@
 #include "gaussian/PlyLoader.hpp"
 #include "render/GaussianRenderer.hpp"
 #include "Camera/cameraController.h"
+#include "optimization/GaussianVisibility.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -18,6 +19,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <iomanip>
 
 namespace
 {
@@ -52,6 +54,24 @@ gaussian::GaussianSet makeDemoGaussians()
         }
     }
     return result;
+}
+
+std::vector<GaussianBounds> buildGaussianBounds(
+    const gaussian::GaussianSet& data)
+{
+    std::vector<GaussianBounds> bounds;
+    bounds.reserve(data.values.size());
+    for (const auto& value : data.values)
+    {
+        bounds.push_back(GaussianBounds::create(
+            value.position,
+            value.scale,
+            gaussian::covariance(value),
+            value.opacity
+        ));
+    }
+
+    return bounds;
 }
 
 struct SceneFrame
@@ -220,14 +240,36 @@ int main(int argc, char** argv)
         }
 
         renderer.setGaussians(&data);
+        std::vector<GaussianBounds> gaussianBounds =
+            buildGaussianBounds(data);
+        GaussianVisibility visibility;
+        VisibilitySettings visibilitySettings;
+        visibilitySettings.cullingMode = CullingMode::Sphere;
+        visibilitySettings.cutoff = 3.0f;
+        visibilitySettings.lodMode = LODMode::Sphere;
+        visibilitySettings.minProjectedRadius = 0.5f;
+        visibilitySettings.enableOpacityFiltering = true;
+        visibilitySettings.minOpacity = 0.01f;
+
         std::vector<std::uint32_t> drawOrder;
+        std::vector<float> depthKeys;
         renderer.setDrawOrder(&drawOrder);
+
         CameraController cameraController;
         cameraController.movementSpeed = sceneFrame.radius * 2.0f;
         double previousMouseX = 0.0, previousMouseY = 0.0;
         bool wasDragging = false;
         bool wasToggleDown = false;
         double previousTime = glfwGetTime();
+        // Performance tracking
+        double fpsUpdateTime = glfwGetTime();
+        int frameCount = 0;
+        double averageFPS = 0.0;
+        double averageFrameTime = 0.0;
+
+        std::string sceneName = initialPath.empty()
+            ? "Demo Scene"
+            : initialPath.filename().string();
 
         while (!glfwWindowShouldClose(window))
         {
@@ -248,11 +290,17 @@ int main(int argc, char** argv)
                     if (replacement.values.empty()) throw std::runtime_error("PLY contains no Gaussian vertices");
                     sceneFrame = frameScene(replacement, camera);
                     data = std::move(replacement);
+                    renderer.setGaussians(&data);
+                    gaussianBounds = buildGaussianBounds(data);
                     gridVertexCount = uploadGrid(sceneFrame);
                     cameraController.movementSpeed = sceneFrame.radius * 2.0f;
                     drawOrder.clear();
                     glfwSetWindowTitle(window, ("Interactive Gaussian Splats - " + path.filename().string()).c_str());
                     std::cout << "Loaded " << data.values.size() << " Gaussians from " << path.string() << '\n';
+                    // Update performance tracking
+                    sceneName = path.filename().string();
+                    frameCount = 0;
+                    fpsUpdateTime = glfwGetTime();
                 }
                 catch (const std::exception& error)
                 {
@@ -296,6 +344,7 @@ int main(int argc, char** argv)
             if (input.reset)
             {
                 sceneFrame = frameScene(data, camera);
+                gaussianBounds = buildGaussianBounds(data);
                 gridVertexCount = uploadGrid(sceneFrame);
             }
             else cameraController.Update(camera, input, deltaTime);
@@ -307,14 +356,24 @@ int main(int argc, char** argv)
             const glm::mat4 view = camera.GetViewMatrix();
             const glm::mat4 projection = camera.GetProjectionMatrix();
 
-            drawOrder.resize(data.values.size());
-            for (std::size_t i = 0; i < drawOrder.size(); ++i) drawOrder[i] = static_cast<std::uint32_t>(i);
-            std::sort(drawOrder.begin(), drawOrder.end(), [&data, &view](std::uint32_t a, std::uint32_t b)
+            visibility.update(gaussianBounds, view, projection, width, height, camera.GetNearPlane(), visibilitySettings);
+            drawOrder = visibility.getVisibleIndices();
+            // Precompute camera-space depths for visible Gaussians
+            depthKeys.resize(data.values.size());
+            for (const std::uint32_t index : drawOrder)
             {
-                const float depthA = (view * glm::vec4(data.values[a].position, 1.0f)).z;
-                const float depthB = (view * glm::vec4(data.values[b].position, 1.0f)).z;
-                return depthA < depthB; // more negative camera-space Z is farther away
-            });
+                depthKeys[index] =
+                    (view * glm::vec4(data.values[index].position, 1.0f)).z;
+            }
+            // Sort using precomputed depths
+            std::sort(
+                drawOrder.begin(),
+                drawOrder.end(),
+                [&depthKeys](std::uint32_t a, std::uint32_t b)
+                {
+                    return depthKeys[a] < depthKeys[b];
+                }
+            );
 
             glViewport(0, 0, width, height);
             glDisable(GL_DEPTH_TEST);
@@ -332,6 +391,36 @@ int main(int argc, char** argv)
             renderer.draw(view, projection);
             glDisable(GL_BLEND);
             glfwSwapBuffers(window);
+
+            // Update performance statistics
+            ++frameCount;
+            const double currentTime = glfwGetTime();
+            const double elapsedTime = currentTime - fpsUpdateTime;
+            if (elapsedTime >= 1.0)
+            {
+                averageFPS = frameCount / elapsedTime;
+                averageFrameTime = (elapsedTime * 1000.0) / frameCount;
+
+                const std::string title =
+                    "Interactive Gaussian Splats - " + sceneName +
+                    " | FPS: " + std::to_string(static_cast<int>(averageFPS)) +
+                    " | Frame: " +
+                    std::to_string(static_cast<int>(averageFrameTime)) + " ms" +
+                    " | Visible: " +
+                    std::to_string(visibility.getVisibleIndices().size()) +
+                    "/" + std::to_string(data.values.size());
+                glfwSetWindowTitle(window, title.c_str());
+                std::cout << std::fixed << std::setprecision(2)
+                    << "FPS: " << averageFPS
+                    << " | Frame Time: " << averageFrameTime << " ms"
+                    << " | Visible: "
+                    << visibility.getVisibleIndices().size()
+                    << "/" << data.values.size()
+                    << '\n';
+                frameCount = 0;
+                fpsUpdateTime = currentTime;
+            }
+
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) glfwSetWindowShouldClose(window, GLFW_TRUE);
         }
         renderer.setDrawOrder(nullptr);

@@ -38,6 +38,7 @@ private:
     void updateProjectedBuffer(const glm::mat4& view, const glm::mat4& projection);
 
     const gaussian::GaussianSet* gaussians_{nullptr};
+    std::vector<glm::mat3> cachedCovariances_;
     const std::vector<std::uint32_t>* drawOrder_{nullptr};
     ShaderProgram shader_;
     GLuint vertexArray_{0};
