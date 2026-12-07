@@ -8,7 +8,7 @@
 // DepthSortingAndTransparency. 
 namespace DSAT
 {
-    // PLACEHOLDER STRUCT
+    // 3D splat conversion struct for compositing compatability
     struct Ellipsoid
     {
         glm::vec3 position{ 0.0f };
@@ -18,7 +18,6 @@ namespace DSAT
         float alpha{ 1.0f };
     };
 
-    // PLACEHOLDER STRUCT
     // ellipsoid that has been projected to screen space
     // must be filled out to use depth/compositing functions
     struct ProjectedEllipsoid
@@ -32,7 +31,7 @@ namespace DSAT
         float alpha{ 0.0f };
     };
 
-    // Camera parameters passed alongside a caller-supplied view matrix.
+	// 2D camera for projection view
     // must be filled out to use depth/compositing functions
     struct CameraView 
     {
@@ -50,11 +49,7 @@ namespace DSAT
         back_to_front
     };
 
-    // PLACEHOLDER FUNCTION
-    // temporary helper function for generating screen space data
 	// projects a world space ellipsoid into screen space to prepare it for depth sorting and compositing
-    // returns false if not visible or invalid
-    // when connecting code with other parts, ensure that projected ellipsoid data is stored so the depth sorting and compositing work!!!!
     bool projectEllipsoid(const Ellipsoid& ellipsoid, const CameraView& camera, ProjectedEllipsoid& outProjected);
 
     // sort projected ellipsoids based on their depth from the camera view in front to back or back to front order and return the sorted list of projected ellipsoids
@@ -63,7 +58,6 @@ namespace DSAT
     // composite sorted ellipsoids into a linear RGB pixel buffer with a size of the screen space in pixels and return the pixel buffer
     std::vector<glm::vec3> compositeProjectedEllipsoids(const std::vector<ProjectedEllipsoid>& depth_sorted_ellipsoids, const CameraView& camera, SortOrder order = SortOrder::front_to_back, const glm::vec3& ambient_volume_color = glm::vec3(0.0f));
 
-    // PLACEHOLDER FUNCTION
-    // temportary helper function to render a frame of splats that are projected into view space, depth sorted, and composited
+    // render a frame of splats that are projected into view space, depth sorted, and composited. used for isolated test cases for part of the project
     std::vector<glm::vec3> renderSplatFrame(const std::vector<Ellipsoid>& ellipsoids, const CameraView& camera, SortOrder order = SortOrder::front_to_back, const glm::vec3& ambient_volume_color = glm::vec3(0.0f));
 } 
