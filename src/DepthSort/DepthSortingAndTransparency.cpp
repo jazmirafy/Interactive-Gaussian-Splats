@@ -7,112 +7,110 @@ namespace DSAT
 {
     float small_epsilon = 1e-6f;
 
-    // note: project ellipsoid fuction should be replaced by person 1 code
-    // AI was used on this function to expedite testing before combining work
-    // this function can largely be ignored as it is not what i am implementing. it may be helpful to see how camera and ellipsoid data are calculated for use in this script however 
-    bool projectEllipsoid(const Ellipsoid& ellipsoid, const CameraView& camera, ProjectedEllipsoid& outProjected)
+    // Convert a 3D splat into a 2D ellipsoid for depth sorting and compositing functions
+	bool projectEllipsoid(const Ellipsoid& ellipsoid, const CameraView& camera, ProjectedEllipsoid& projected_ellipsoid)
     {
-        // cull ellipsoids that are not within the screen space. this behavior can be replaced by person 4's code
-        // error checking for camera parameters. may be handled elsewhere and may be removable
+        // error check for illegal camera parameters. if error is caught here, the struct is not intialized correctlye
         if (camera.view_width <= 0 || camera.view_height <= 0 || camera.vertical_fov_radians <= 1e-5f || camera.vertical_fov_radians >= glm::pi<float>())
         {
             return false;
         }
-        
-        const glm::mat3 viewMat3 = glm::mat3(camera.view);
-        const float sx = glm::length(viewMat3[0]);
-        const float sy = glm::length(viewMat3[1]);
-        const float sz = glm::length(viewMat3[2]);
 
+        // set the camera view matrix for transforms by getting euclidean length
+        const float sx = glm::length(glm::mat3(camera.view)[0]);
+        const float sy = glm::length(glm::mat3(camera.view)[1]);
+        const float sz = glm::length(glm::mat3(camera.view)[2]);
+
+        // error check for illegal camera view matrix due to zero length vectors
         if (sx <= small_epsilon || sy <= small_epsilon || sz <= small_epsilon)
         {
             return false;
         }
 
-        // ASSUME THIS IS A RIGHT HANDED VIEW MATRIX!!!!! also assume we are looking down -z 
-        // note: matrix should be modified here if the above is not true for the rest of the pipeline
+		// establish camera view matrix for transforms by homogenizing coordinates
         const glm::vec3 view_pos = glm::vec3(camera.view * glm::vec4(ellipsoid.position, 1.0f));
+        // establish right handed view towards -z
         const float depth = -view_pos.z;
-        // only concerned with basic culling for now.
+
+        // error check for ellipsoid behind the camera
         if (depth <= camera.near)
         {
             return false;
         }
 
-        // end of person 4 code for compositing
-
-        
-
-        // below section is vibe coded and planned to be replaced by person 1 code
-        // temporary section is here to visualize splats in test cases
+        // compute length of viewfrustrum
         const float fy = 0.5f * camera.view_height / std::tan(0.5f * camera.vertical_fov_radians);
         const float fx = fy * (camera.view_width / camera.view_height);
 
-        // Build 3D covariance Sigma = R * S * S^T * R^T
-        const glm::mat3 rot = glm::mat3_cast(glm::normalize(ellipsoid.orientation));
-        glm::mat3 scaleMat(0.0f);
-        scaleMat[0][0] = ellipsoid.radii.x;
-        scaleMat[1][1] = ellipsoid.radii.y;
-        scaleMat[2][2] = ellipsoid.radii.z;
+        // construct rotation matrix
+        const glm::mat3 ellipsoid_rotation = glm::mat3_cast(glm::normalize(ellipsoid.orientation));
 
-        const glm::mat3 rs = rot * scaleMat;
-        const glm::mat3 cov3D = rs * glm::transpose(rs);
+		// construct scale matrix
+        glm::mat3 scale(0.0f);
+        scale[0][0] = ellipsoid.radii.x;
+        scale[1][1] = ellipsoid.radii.y;
+        scale[2][2] = ellipsoid.radii.z;
 
-        // Perspective projection Jacobian evaluated at view_pos
-        const float z = view_pos.z;
-        const float z2 = z * z;
-        if (z2 <= small_epsilon * small_epsilon) {
+        // construct 3D covariance matrix for the ellipsoid
+        const glm::mat3 cov3D = ellipsoid_rotation * scale * glm::transpose(ellipsoid_rotation * scale);
+
+        // error check divide by zero error for small z value
+        if (view_pos.z * view_pos.z <= small_epsilon * small_epsilon)
+        {
             return false;
         }
 
-        // assign depth irrespective of z sign
+        // construct jacobian matrix for projection
         glm::mat3 jacobian(0.0f);
-        jacobian[0][0] = fx / std::abs(z);
-        jacobian[1][1] = -fy / std::abs(z); // project compatability sign change
-        jacobian[2][0] = (fx * view_pos.x) / z2;
-        jacobian[2][1] = (fy * view_pos.y) / z2;
+        jacobian[0][0] = fx / std::abs(view_pos.z);
+        jacobian[1][1] = -fy / std::abs(view_pos.z); // project compatability sign change
+        jacobian[2][0] = (fx * view_pos.x) / (view_pos.z * view_pos.z);
+        jacobian[2][1] = (fy * view_pos.y) / (view_pos.z * view_pos.z);
 
-        const glm::mat3 viewRot(
-            viewMat3[0] / sx,
-            viewMat3[1] / sy,
-            viewMat3[2] / sz
-        );
-        const glm::mat3 projTransform = jacobian * viewRot;
-        const glm::mat3 cov2D_3x3 = projTransform * cov3D * glm::transpose(projTransform);
+        // construct rotation matrix
+        const glm::mat3 rotation(glm::mat3(camera.view)[0] / sx, glm::mat3(camera.view)[1] / sy, glm::mat3(camera.view)[2] / sz);
+        
+        const glm::mat3 projected_transform = jacobian * rotation;
+        const glm::mat3 cov2D_3x3 = projected_transform * cov3D * glm::transpose(projected_transform);
 
         // 2D pixel covariance with small low-pass filter to avoid aliasing on tiny splats
-        glm::mat2 cov2D(
-            cov2D_3x3[0][0] + 0.3f, cov2D_3x3[1][0],
-            cov2D_3x3[0][1], cov2D_3x3[1][1] + 0.3f
-        );
+        glm::mat2 cov2D(cov2D_3x3[0][0] + 0.3f, cov2D_3x3[1][0],cov2D_3x3[0][1], cov2D_3x3[1][1] + 0.3f);
 
-        const float det = glm::determinant(cov2D);
-        if (det <= small_epsilon * small_epsilon) {
+        // error check non positive coviariance matrix
+        const float determinant = glm::determinant(cov2D);
+        if (determinant <= small_epsilon * small_epsilon)
+        {
             return false;
         }
 
+        // calculate variance of the ellipsoid for bounding
         const float trace = cov2D[0][0] + cov2D[1][1];
-        const float halfTrace = 0.5f * trace;
-        const float disc = std::sqrt(std::max(0.0f, halfTrace * halfTrace - det));
-        const float lambdaMax = std::max(small_epsilon, halfTrace + disc);
-        const float radiusPx = 3.0f * std::sqrt(lambdaMax);
+        const float disc = std::sqrt(std::max(0.0f, (0.5f * trace) * (0.5f * trace) - determinant));
+        const float lambda_max = std::max(small_epsilon, (0.5f * trace) + disc);
+        const float radiusPx = 3.0f * std::sqrt(lambda_max);
 
-        const float u = fx * (view_pos.x / std::abs(z)) + 0.5f * camera.view_width;
-		const float v = -fy * (view_pos.y / std::abs(z)) + 0.5f * camera.view_height; // project compatability sign change
+        // calculate pixel center of ellipsoid
+        const float u = fx * (view_pos.x / std::abs(view_pos.z)) + 0.5f * camera.view_width;
+		const float v = -fy * (view_pos.y / std::abs(view_pos.z)) + 0.5f * camera.view_height; // project compatability sign change
 
-        const glm::vec2 minBound = glm::max(glm::vec2(0.0f), glm::vec2(u, v) - glm::vec2(radiusPx));
-        const glm::vec2 maxBound = glm::min(glm::vec2(camera.view_width - 1.0f, camera.view_height - 1.0f), glm::vec2(u, v) + glm::vec2(radiusPx));
+        // calculate aabb for the ellipsoid
+        const glm::vec2 min = glm::max(glm::vec2(0.0f), glm::vec2(u, v) - glm::vec2(radiusPx));
+        const glm::vec2 max = glm::min(glm::vec2(camera.view_width - 1.0f, camera.view_height - 1.0f), glm::vec2(u, v) + glm::vec2(radiusPx));
 
-        if (minBound.x > maxBound.x || minBound.y > maxBound.y) {
+        // error check for invalid bounding box
+        if (min.x > max.x || min.y > max.y)
+        {
             return false;
         }
-        outProjected.view_depth = depth;
-        outProjected.center_pixel = glm::vec2(u, v);
-        outProjected.inverse_covariance = glm::inverse(cov2D);
-        outProjected.aabb_pixel_min = minBound;
-        outProjected.aabb_pixel_max = maxBound;
-        outProjected.albedo = ellipsoid.albedo;
-        outProjected.alpha = ellipsoid.alpha;
+
+        // fill struct with projected ellipsoid data for compositing
+        projected_ellipsoid.view_depth = depth;
+        projected_ellipsoid.center_pixel = glm::vec2(u, v);
+        projected_ellipsoid.inverse_covariance = glm::inverse(cov2D);
+        projected_ellipsoid.aabb_pixel_min = min;
+        projected_ellipsoid.aabb_pixel_max = max;
+        projected_ellipsoid.albedo = ellipsoid.albedo;
+        projected_ellipsoid.alpha = ellipsoid.alpha;
         return true;
     }
 
@@ -249,8 +247,7 @@ namespace DSAT
     }
 
 
-	// temporary function for testing the depth sorting and compositing functions
-    // note that some test cases do not call this function so they can check the validity of depth sorting and compositing independantly
+    // helper function for testing complete compositing pipeline
     std::vector<glm::vec3> renderSplatFrame(const std::vector<Ellipsoid>& ellipsoids, const CameraView& camera, SortOrder order, const glm::vec3& ambient_volume_color)
     {
         std::vector<ProjectedEllipsoid> projected_ellipsoids;
@@ -264,9 +261,7 @@ namespace DSAT
                 projected_ellipsoids.push_back(projected_ellipsoid);
             }
         }
-
-
-        // these functions can be added to the current renderering pipeline!!!! check the readme for implementation info
+        
         sortProjectedEllipsoids(projected_ellipsoids, order);
         return compositeProjectedEllipsoids(projected_ellipsoids, camera, order, ambient_volume_color);
     }
