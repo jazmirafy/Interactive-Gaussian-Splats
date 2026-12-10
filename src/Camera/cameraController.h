@@ -1,7 +1,12 @@
-
 #pragma once
 
-#include "Camera.h"
+#include <vector>
+
+#include "../Camera/camera.h"
+#include "../Camera/cameraController.h"
+
+//#include <GLFW/glfw3.h>
+struct GLFWwindow;
 
 struct CameraInput
 {
@@ -32,14 +37,20 @@ class CameraController
 {
 public:
     void Update(Camera& camera, const CameraInput& input, float deltaTime);
+    void UpdateCameraInput(GLFWwindow* window, CameraInput& input);
 
     float camSpeed = 5.0f;
     float mouseSensitivity = 0.1f;
     float movementSpeed = 2.0f;
 
-private:
+    float pendingScroll = 0.0f;
 
-    void UpdateMovement(Camera& camera, const CameraInput& input, float deltaTime);
-    void UpdateRotation(Camera& camera, const CameraInput& input);
+private:
+    bool wasToggleDown = false;
+    bool wasDragging = false;
+
+    float previousMouseX = 0;
+    float previousMouseY = 0;
+
 
 };

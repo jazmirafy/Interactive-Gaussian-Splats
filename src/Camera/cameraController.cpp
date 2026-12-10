@@ -1,4 +1,11 @@
 #include "CameraController.h"
+#include <GLFW/glfw3.h>
+#include <glm/gtc/type_ptr.hpp>
+
+#include <utility>
+#include <algorithm>
+#pragma comment(lib, "opengl32.lib")
+
 
 void CameraController::Update(Camera& camera, const CameraInput& input, float deltaTime)
 {
@@ -36,4 +43,44 @@ void CameraController::Update(Camera& camera, const CameraInput& input, float de
         const float speedMultiplier = input.fastMove ? 10.0f : (input.slowMove ? 0.1f : 1.0f);
         camera.Move(direction * movementSpeed * speedMultiplier * deltaTime);
     }
+}
+
+
+
+
+void CameraController::UpdateCameraInput(GLFWwindow* window, CameraInput& input)
+{
+
+    input.moveForward = glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS;
+    input.moveBackward = glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;
+    input.moveLeft = glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS;
+    input.moveRight = glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS;
+    input.moveUp = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
+    input.moveDown = glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS;
+    input.reset = glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS;
+    const bool leftDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+    const bool rightDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    input.orbitDrag = leftDown;
+    input.panDrag = rightDown;
+    input.fastMove = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+    input.slowMove = glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_ALT) == GLFW_PRESS;
+    const bool toggleDown = glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS;
+    input.toggleOrbit = toggleDown && !wasToggleDown;
+    wasToggleDown = toggleDown;
+    double mouseX = 0.0, mouseY = 0.0;
+
+
+    glfwGetCursorPos(window, &mouseX, &mouseY);
+    if ((leftDown || rightDown) && wasDragging)
+    {
+        input.mouseDeltaX = static_cast<float>(mouseX - previousMouseX);
+        input.mouseDeltaY = static_cast<float>(mouseY - previousMouseY);
+    }
+    previousMouseX = mouseX;
+    previousMouseY = mouseY;
+    wasDragging = leftDown || rightDown;
+    input.wheelDelta = pendingScroll;
+    pendingScroll = 0.0f;
+
+
 }

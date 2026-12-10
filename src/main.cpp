@@ -25,12 +25,12 @@
 
 namespace
 {
-std::vector<std::string> droppedPaths;
-float pendingScroll = 0.0f;
+std::vector<std::string> droppedPaths; 
+CameraController cameraController;
 
 void onMouseWheel(GLFWwindow*, double, double yOffset)
 {
-    pendingScroll += static_cast<float>(yOffset);
+    cameraController.pendingScroll += static_cast<float>(yOffset);
 }
 
 void onFilesDropped(GLFWwindow*, int count, const char** paths)
@@ -257,7 +257,7 @@ int main(int argc, char** argv)
         std::vector<float> depthKeys;
         renderer.setDrawOrder(&drawOrder);
 
-        CameraController cameraController;
+        
         cameraController.movementSpeed = sceneFrame.radius * 2.0f;
         double previousMouseX = 0.0, previousMouseY = 0.0;
         bool wasDragging = false;
@@ -274,6 +274,7 @@ int main(int argc, char** argv)
             : initialPath.filename().string();
 
         ViewerSettings viewerSettings;
+        CameraInput cameraInput;
 
 
         while (!glfwWindowShouldClose(window))
@@ -318,47 +319,22 @@ int main(int argc, char** argv)
             const float deltaTime = static_cast<float>(std::min(now - previousTime, 0.1));
             previousTime = now;
 
+
+
             // Update Gaussian Vars //
             Viewer::UpdateViewerSettings(window, viewerSettings, deltaTime);
             renderer.setMultipliers(viewerSettings);
 
             // Update Free Camera //
-            CameraInput input;
-            input.moveForward = glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS;
-            input.moveBackward = glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;
-            input.moveLeft = glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS;
-            input.moveRight = glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS;
-            input.moveUp = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
-            input.moveDown = glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS;
-            input.reset = glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS;
-            const bool leftDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-            const bool rightDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
-            input.orbitDrag = leftDown;
-            input.panDrag = rightDown;
-            input.fastMove = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
-            input.slowMove = glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_ALT) == GLFW_PRESS;
-            const bool toggleDown = glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS;
-            input.toggleOrbit = toggleDown && !wasToggleDown;
-            wasToggleDown = toggleDown;
-            double mouseX = 0.0, mouseY = 0.0;
-            glfwGetCursorPos(window, &mouseX, &mouseY);
-            if ((leftDown || rightDown) && wasDragging)
-            {
-                input.mouseDeltaX = static_cast<float>(mouseX - previousMouseX);
-                input.mouseDeltaY = static_cast<float>(mouseY - previousMouseY);
-            }
-            previousMouseX = mouseX;
-            previousMouseY = mouseY;
-            wasDragging = leftDown || rightDown;
-            input.wheelDelta = pendingScroll;
-            pendingScroll = 0.0f;
-            if (input.reset)
+            cameraController.UpdateCameraInput(window, cameraInput);
+            if (cameraInput.reset)
             {
                 sceneFrame = frameScene(data, camera);
                 gaussianBounds = buildGaussianBounds(data);
                 gridVertexCount = uploadGrid(sceneFrame);
             }
-            else cameraController.Update(camera, input, deltaTime);
+            else cameraController.Update(camera, cameraInput, deltaTime);
+
 
 
 
